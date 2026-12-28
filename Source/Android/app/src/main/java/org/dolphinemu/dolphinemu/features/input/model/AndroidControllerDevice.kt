@@ -66,7 +66,7 @@ data class AndroidControllerDevice(
          */
         @JvmStatic
         fun getConnectedControllers(): List<AndroidControllerDevice> =
-            InputDevice.getDeviceIds().mapNotNull { deviceId ->
+            InputDevice.getDeviceIds().asIterable().mapNotNull { deviceId: Int ->
                 val device = InputDevice.getDevice(deviceId) ?: return@mapNotNull null
                 if (device.isVirtual) return@mapNotNull null
 
