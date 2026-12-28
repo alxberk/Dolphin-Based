@@ -69,31 +69,26 @@ object AutomaticGameCubeMapper {
         fun axisExpression(axis: Int, positive: Boolean): String? =
             expressionFor("Axis $axis" + if (positive) "+" else "-")
 
-        fun axisForStick(groupName: String, direction: String): String? {
-            val isMain = groupName.contains("control stick", ignoreCase = true) ||
-                groupName.contains("main stick", ignoreCase = true)
-            val isCStick = groupName.contains("c-stick", ignoreCase = true) ||
-                groupName.contains("c stick", ignoreCase = true)
-            if (!isMain && !isCStick) return null
-
-            val primary = if (isMain) intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y)
-                else intArrayOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
-            val fallback = if (isMain) intArrayOf(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
-                else intArrayOf(MotionEvent.AXIS_RX, MotionEvent.AXIS_RY)
-
-            val axis = when (direction.lowercase()) {
-                "left" -> primary[0]
-                "right" -> primary[0]
-                "up" -> primary[1]
-                "down" -> primary[1]
+        fun axisForStick(isMain: Boolean, directionIndex: Int): String? {
+            val primary = if (isMain) {
+                intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y)
+            } else {
+                intArrayOf(MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ)
+            }
+            val axis = when (directionIndex) {
+                0, 1 -> primary[1]
+                2, 3 -> primary[0]
                 else -> return null
             }
-            val positive = direction.equals("right", true) || direction.equals("down", true)
+            val positive = directionIndex == 1 || directionIndex == 3
             axisExpression(axis, positive)?.let { return it }
 
-            val fallbackAxis = when (direction.lowercase()) {
-                "left", "right" -> fallback[0]
-                else -> fallback[1]
+            // Android gamepads that expose RX/RY instead of Z/RZ use those for the C-stick.
+            if (isMain) return null
+            val fallbackAxis = if (directionIndex == 2 || directionIndex == 3) {
+                MotionEvent.AXIS_RX
+            } else {
+                MotionEvent.AXIS_RY
             }
             return axisExpression(fallbackAxis, positive)
         }
@@ -105,7 +100,6 @@ object AutomaticGameCubeMapper {
                 val control = group.getControl(controlIndex)
                 val reference: ControlReference = control.getControlReference()
                 val label = control.getUiName()
-                val key = label.trim().lowercase()
 
                 // Never replace a configured expression: this is the manual-override safeguard.
                 if (reference.getExpression().isNotBlank() &&
@@ -114,41 +108,49 @@ object AutomaticGameCubeMapper {
                     continue
                 }
 
-                val expression = when {
-                    group.getGroupType() == ControlGroup.TYPE_STICK -> axisForStick(groupName, label)
-                    groupName.contains("trigger", ignoreCase = true) ||
-                        group.getGroupType() == ControlGroup.TYPE_MIXED_TRIGGERS ||
-                        group.getGroupType() == ControlGroup.TYPE_TRIGGERS -> {
-                        when {
-                            key == "l" || key.contains("l digital") ->
-                                firstExpression(listOf("Button L1", "Button L2"))
-                            key == "r" || key.contains("r digital") ->
-                                firstExpression(listOf("Button R1", "Button R2"))
-                            key.contains("l-analog") || (key.contains("left") && key.contains("analog")) ->
-                                firstExpression(listOf("Axis 17+", "Button L2"))
-                            key.contains("r-analog") || (key.contains("right") && key.contains("analog")) ->
-                                firstExpression(listOf("Axis 18+", "Button R2"))
-                            else -> null
-                        }
-                    }
-                    else -> {
-                        val semantic = when {
-                            key == "a" || key.contains("button a") -> "a"
-                            key == "b" || key.contains("button b") -> "b"
-                            key == "x" || key.contains("button x") -> "x"
-                            key == "y" || key.contains("button y") -> "y"
-                            key.contains("start") -> "start"
-                            key == "z" || key.contains("button z") -> "z"
-                            key == "up" -> "up"
-                            key == "down" -> "down"
-                            key == "left" -> "left"
-                            key == "right" -> "right"
-                            key == "l" || key.contains("trigger l") -> "l"
-                            key == "r" || key.contains("trigger r") -> "r"
+                // GCPadEmu creates groups in this fixed order: buttons, main stick, C stick,
+                // mixed triggers, D-pad, then optional Triforce/mic/output/settings groups.
+                // Use native group/control order instead of translated UI labels.
+                val expression = when (groupIndex) {
+                    0 -> if (group.getGroupType() == ControlGroup.TYPE_BUTTONS) {
+                        val semantic = when (controlIndex) {
+                            0 -> "a"
+                            1 -> "b"
+                            2 -> "x"
+                            3 -> "y"
+                            4 -> "z"
+                            5 -> "start"
                             else -> null
                         }
                         semantic?.let { firstExpression(buttonCandidates.getValue(it).inputNames) }
-                    }
+                    } else null
+
+                    1, 2 -> if (group.getGroupType() == ControlGroup.TYPE_STICK) {
+                        axisForStick(groupIndex == 1, controlIndex)
+                    } else null
+
+                    3 -> if (group.getGroupType() == ControlGroup.TYPE_MIXED_TRIGGERS) {
+                        when (controlIndex) {
+                            0 -> firstExpression(listOf("Button L1", "Button L2"))
+                            1 -> firstExpression(listOf("Button R1", "Button R2"))
+                            2 -> firstExpression(listOf("Axis 17+", "Button L2"))
+                            3 -> firstExpression(listOf("Axis 18+", "Button R2"))
+                            else -> null
+                        }
+                    } else null
+
+                    4 -> if (group.getGroupType() == ControlGroup.TYPE_BUTTONS) {
+                        val semantic = when (controlIndex) {
+                            0 -> "up"
+                            1 -> "down"
+                            2 -> "left"
+                            3 -> "right"
+                            else -> null
+                        }
+                        semantic?.let { firstExpression(buttonCandidates.getValue(it).inputNames) }
+                    } else null
+
+                    else -> null
                 }
 
                 if (expression == null) {
