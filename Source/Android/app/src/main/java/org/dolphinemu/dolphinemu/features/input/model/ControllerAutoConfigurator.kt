@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.Observer
-import org.dolphinemu.dolphinemu.features.input.model.controlleremu.ControlReference
 import org.dolphinemu.dolphinemu.features.input.model.controlleremu.EmulatedController
 import org.dolphinemu.dolphinemu.features.settings.model.IntSetting
 import java.security.MessageDigest
@@ -99,10 +98,11 @@ object ControllerAutoConfigurator {
             if (!hasUsableGamepadInputs(inputNames)) continue
             assignedNativeDevices += deviceString
 
+            val enabledPorts = enabledGameCubePorts()
             val targetPort = if (savedPort in 0 until PORT_COUNT) {
-                savedPort
+                if (enabledPorts[savedPort]) savedPort else continue
             } else {
-                findAvailableGameCubePort()
+                findAvailableGameCubePort(enabledPorts)
             } ?: continue
 
             val controller = EmulatedController.getGcPad(targetPort)
@@ -144,17 +144,20 @@ object ControllerAutoConfigurator {
      * Only ports explicitly enabled as standard GameCube Pads are candidates. A port containing
      * even one existing expression is not available for a new device.
      */
-    private fun findAvailableGameCubePort(): Int? {
-        val enabledPorts = intArrayOf(
+    private fun enabledGameCubePorts(): BooleanArray {
+        val siDevices = intArrayOf(
             IntSetting.MAIN_SI_DEVICE_0.int,
             IntSetting.MAIN_SI_DEVICE_1.int,
             IntSetting.MAIN_SI_DEVICE_2.int,
             IntSetting.MAIN_SI_DEVICE_3.int
         )
+        // SI_DEVICE value 6 is the standard GameCube controller.
+        return BooleanArray(PORT_COUNT) { siDevices[it] == 6 }
+    }
 
+    private fun findAvailableGameCubePort(enabledPorts: BooleanArray): Int? {
         for (port in 0 until PORT_COUNT) {
-            // SI_DEVICE value 6 is the standard GameCube controller.
-            if (enabledPorts[port] != 6) continue
+            if (!enabledPorts[port]) continue
             val controller = EmulatedController.getGcPad(port)
             if (countConfiguredControls(controller) == 0) return port
         }
