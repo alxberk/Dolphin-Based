@@ -5,7 +5,6 @@ package org.dolphinemu.dolphinemu.features.input.model
 import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.MotionEvent
 
 /**
  * A snapshot of an Android game controller.
@@ -78,8 +77,7 @@ data class AndroidControllerDevice(
                         sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
                 if (!isGameController) return@mapNotNull null
 
-                val supportedKeys = BooleanArray(candidateKeyCodes.size)
-                device.hasKeys(*candidateKeyCodes, keyCodes = supportedKeys)
+                val supportedKeys = device.hasKeys(*candidateKeyCodes)
 
                 AndroidControllerDevice(
                     deviceId = device.id,
@@ -95,8 +93,8 @@ data class AndroidControllerDevice(
                         .toSet(),
                     motionAxes = device.motionRanges
                         .filter { range ->
-                            range.source and
-                                (InputDevice.SOURCE_JOYSTICK or MotionEvent.SOURCE_JOYSTICK) != 0
+                            range.source and InputDevice.SOURCE_CLASS_JOYSTICK ==
+                                InputDevice.SOURCE_CLASS_JOYSTICK
                         }
                         .map { it.axis }
                         .toSet()
