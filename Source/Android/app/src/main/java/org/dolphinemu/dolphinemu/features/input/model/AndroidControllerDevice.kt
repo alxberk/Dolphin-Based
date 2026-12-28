@@ -2,7 +2,6 @@
 
 package org.dolphinemu.dolphinemu.features.input.model
 
-import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
 
