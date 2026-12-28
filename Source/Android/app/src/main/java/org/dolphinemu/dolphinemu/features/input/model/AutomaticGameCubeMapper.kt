@@ -54,11 +54,11 @@ object AutomaticGameCubeMapper {
         val device = ControllerInterface.getDevice(deviceString)
             ?: return Result(emptyList(), emptyList(), mapOf("device" to "Dolphin input device not found"))
 
-        val inputs = device.inputs.associateBy { it.name.lowercase() }
+        val inputs = device.getInputs().associateBy { it.name.lowercase() }
         val mapped = mutableListOf<String>()
         val skipped = mutableListOf<String>()
         val errors = linkedMapOf<String, String>()
-        val defaultDevice = controller.defaultDevice
+        val defaultDevice = controller.getDefaultDevice()
 
         fun expressionFor(inputName: String): String? {
             val input = inputs[inputName.lowercase()] ?: return null
@@ -99,24 +99,24 @@ object AutomaticGameCubeMapper {
             return axisExpression(fallbackAxis, positive)
         }
 
-        for (groupIndex in 0 until controller.groupCount) {
+        for (groupIndex in 0 until controller.getGroupCount()) {
             val group = controller.getGroup(groupIndex)
-            val groupName = group.uiName
-            for (controlIndex in 0 until group.controlCount) {
+            val groupName = group.getUiName()
+            for (controlIndex in 0 until group.getControlCount()) {
                 val control = group.getControl(controlIndex)
-                val reference: ControlReference = control.controlReference
-                val label = control.uiName
+                val reference: ControlReference = control.getControlReference()
+                val label = control.getUiName()
                 val key = label.trim().lowercase()
 
                 // Never replace a configured expression: this is the manual-override safeguard.
-                if (reference.expression.isNotBlank() &&
+                if (reference.getExpression().isNotBlank() &&
                     !reference.expression.equals("none", ignoreCase = true)) {
                     skipped += "$groupName / $label"
                     continue
                 }
 
                 val expression = when {
-                    group.groupType == 1 -> axisForStick(groupName, label)
+                    group.getGroupType() == 1 -> axisForStick(groupName, label)
                     groupName.contains("trigger", ignoreCase = true) ||
                         group.groupType == 2 || group.groupType == 8 -> {
                         when {
