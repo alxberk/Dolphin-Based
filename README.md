@@ -1,5 +1,9 @@
 # Dolphin Based
 
+<p align="center">
+  <img src="docs/assets/dolphin-based-logo.svg" alt="Dolphin Based yellow dolphin logo" width="180" />
+</p>
+
 **An enhanced Dolphin Emulator fork focused on controller configuration, user interface improvements, graphics, shaders, and overall quality of life.**
 
 Dolphin Based is an independent project built on the Dolphin Emulator codebase. Its goal is to make Dolphin easier to configure, more intuitive to use, and continually improve the experience across supported platforms.
