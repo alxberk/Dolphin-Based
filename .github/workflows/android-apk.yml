@@ -38,11 +38,9 @@ jobs:
 
       - name: Install Android build tools
         run: |
-          # Android 37 platform packages use a minor-version suffix in Google's SDK repository.
-          # Confirm the requested package IDs against the repository before installation.
-          sdkmanager --list | tee /tmp/android-sdk-packages.txt
-          grep -F "platforms;android-37.0" /tmp/android-sdk-packages.txt
-          grep -F "build-tools;37.0.0" /tmp/android-sdk-packages.txt
+          # Google publishes API 37.0 as platforms;android-37.0 (not android-37).
+          # Install exact package IDs confirmed in Google's SDK repository, then verify each
+          # package is present in the installed package inventory.
           sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.15729638" "cmake;3.31.6"
           sdkmanager --list_installed | tee /tmp/android-sdk-installed.txt
           grep -F "platforms;android-37.0" /tmp/android-sdk-installed.txt
