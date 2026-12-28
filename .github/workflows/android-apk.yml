@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-android:
-    name: Build Android debug APK
+    name: Build Android release APK
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -38,9 +38,6 @@ jobs:
 
       - name: Install Android build tools
         run: |
-          # Google publishes API 37.0 as platforms;android-37.0 (not android-37).
-          # Install exact package IDs confirmed in Google's SDK repository, then verify each
-          # package is present in the installed package inventory.
           sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.15729638" "cmake;3.31.6"
           sdkmanager --list_installed | tee /tmp/android-sdk-installed.txt
           grep -F "platforms;android-37.0" /tmp/android-sdk-installed.txt
@@ -48,9 +45,6 @@ jobs:
           grep -F "ndk;30.0.15729638" /tmp/android-sdk-installed.txt
           grep -F "cmake;3.31.6" /tmp/android-sdk-installed.txt
 
-          # SDK Manager installs API 37.0 at android-37.0, while compileSdk = 37
-          # makes AGP look for the legacy android-37 directory name. Provide the
-          # compatibility path expected by AGP without changing the installed SDK.
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           test -d "$SDK_ROOT/platforms/android-37.0"
           if [[ ! -e "$SDK_ROOT/platforms/android-37" ]]; then
@@ -58,16 +52,44 @@ jobs:
           fi
           test -f "$SDK_ROOT/platforms/android-37/android.jar"
 
-      - name: Build debug APK
+      - name: Configure release signing
+        working-directory: Source/Android
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_RELEASE_KEYSTORE_BASE64" &&
+                -n "$ANDROID_RELEASE_STORE_PASSWORD" &&
+                -n "$ANDROID_RELEASE_KEY_ALIAS" &&
+                -n "$ANDROID_RELEASE_KEY_PASSWORD" ]]; then
+            echo "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/dolphin-release.jks"
+            echo "RELEASE_SIGNING_ARGS=-Pkeystore=$RUNNER_TEMP/dolphin-release.jks -Pstorepass=$ANDROID_RELEASE_STORE_PASSWORD -Pkeyalias=$ANDROID_RELEASE_KEY_ALIAS -Pkeypass=$ANDROID_RELEASE_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Release keystore configured; APK will be signed with the persistent release key."
+          else
+            echo "No release keystore secrets configured. Building the release variant unsigned."
+            echo "RELEASE_SIGNING_ARGS=" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build release APK
         working-directory: Source/Android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleRelease $RELEASE_SIGNING_ARGS
 
-      - name: Upload debug APK
+      - name: Verify release APK signature when signing is configured
+        if: ${{ env.RELEASE_SIGNING_ARGS != '' }}
+        run: |
+          APK="$(find Source/Android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*unsigned*' -print -quit)"
+          test -n "$APK"
+          APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$APKSIGNER" verify --verbose "$APK"
+
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: dolphin-based-android-debug
-          path: Source/Android/app/build/outputs/apk/debug/*.apk
+          name: dolphin-based-android-release
+          path: Source/Android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
