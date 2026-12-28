@@ -31,6 +31,13 @@
     <string name="wiimote_motion_input">Motion Input</string>
     <string name="wiimote_extensions">Extension</string>
 
+    <string name="input_auto_configure">Automatically Configure</string>
+    <string name="input_auto_configure_description">Map a connected Android gamepad to this GameCube controller. Existing manual bindings are preserved.</string>
+    <string name="input_auto_configure_select_device">Select Android Controller</string>
+    <string name="input_auto_configure_no_devices">No compatible Android gamepads found. Connect a controller and try again.</string>
+    <string name="input_auto_configure_no_controls">No controls were mapped. Check that the selected device exposes standard gamepad inputs.</string>
+    <string name="input_auto_configure_failed">Automatic mapping failed. Check the selected controller and try again.</string>
+    <string name="input_auto_configure_mapped">Mapped %1$d controls. Existing bindings were preserved.</string>
     <string name="input_device">Device</string>
     <string name="input_device_all_devices">Create Mappings for Other Devices</string>
     <string name="input_device_all_devices_description">Detects inputs from all devices, not just the selected device.</string>

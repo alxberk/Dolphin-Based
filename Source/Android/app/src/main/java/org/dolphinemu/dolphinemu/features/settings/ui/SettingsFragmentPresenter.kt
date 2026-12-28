@@ -4,6 +4,7 @@ package org.dolphinemu.dolphinemu.features.settings.ui
 
 import android.content.Context
 import android.content.pm.PackageManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +22,8 @@ import kotlinx.coroutines.withContext
 import org.dolphinemu.dolphinemu.NativeLibrary
 import org.dolphinemu.dolphinemu.R
 import org.dolphinemu.dolphinemu.activities.UserDataActivity
+import org.dolphinemu.dolphinemu.features.input.model.AutomaticGameCubeMapper
+import org.dolphinemu.dolphinemu.features.input.model.ControllerInterface
 import org.dolphinemu.dolphinemu.features.input.model.ControlGroupEnabledSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingBooleanSetting
 import org.dolphinemu.dolphinemu.features.input.model.InputMappingDoubleSetting
@@ -2556,6 +2559,7 @@ class SettingsFragmentPresenter(
                     addControllerPerGameSettings(sl, gcPad, gcPadNumber)
                 } else {
                     addControllerMetaSettings(sl, gcPad)
+                    addAutomaticGameCubeMappingSetting(sl, gcPadNumber)
                     addControllerMappingSettings(sl, gcPad, gcPadNumber, null)
                 }
             }
@@ -2594,6 +2598,62 @@ class SettingsFragmentPresenter(
                     )
                 )
             }
+        }
+    }
+
+    private fun addAutomaticGameCubeMappingSetting(
+        sl: ArrayList<SettingsItem>, controllerNumber: Int
+    ) {
+        sl.add(
+            RunRunnable(
+                context,
+                R.string.input_auto_configure,
+                R.string.input_auto_configure_description,
+                0,
+                0,
+                true
+            ) { showAutomaticGameCubeMappingDialog(controllerNumber) }
+        )
+    }
+
+    private fun showAutomaticGameCubeMappingDialog(controllerNumber: Int) {
+        val devices = ControllerInterface.getAllDeviceStrings().filter(::isAndroidGamepadDevice)
+        if (devices.isEmpty()) {
+            fragmentView.showToastMessage(context.getString(R.string.input_auto_configure_no_devices))
+            return
+        }
+
+        val labels = devices.map { it.substringAfter("Android/") }.toTypedArray()
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.input_auto_configure_select_device)
+            .setItems(labels) { _, index ->
+                val result = AutomaticGameCubeMapper.apply(controllerNumber, devices[index])
+                if (result.mappedCount == 0) {
+                    val message = if (result.errors.isEmpty()) {
+                        R.string.input_auto_configure_no_controls
+                    } else {
+                        R.string.input_auto_configure_failed
+                    }
+                    fragmentView.showToastMessage(context.getString(message))
+                } else {
+                    fragmentView.showToastMessage(
+                        context.getString(R.string.input_auto_configure_mapped, result.mappedCount)
+                    )
+                    fragmentView.onControllerSettingsChanged()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun isAndroidGamepadDevice(deviceString: String): Boolean {
+        if (!deviceString.startsWith("Android/")) return false
+        val device = ControllerInterface.getDevice(deviceString) ?: return false
+        return device.getInputs().any { input ->
+            val name = input.getName()
+            name.startsWith("Button ") || name.startsWith("Axis ") ||
+                name == "Start" || name == "Up" || name == "Down" ||
+                name == "Left" || name == "Right"
         }
     }
 

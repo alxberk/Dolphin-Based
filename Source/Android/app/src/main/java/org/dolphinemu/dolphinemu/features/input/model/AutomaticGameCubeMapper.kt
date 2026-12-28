@@ -34,9 +34,7 @@ object AutomaticGameCubeMapper {
         "up" to Candidate(listOf("Up", "Dpad Up")),
         "down" to Candidate(listOf("Down", "Dpad Down")),
         "left" to Candidate(listOf("Left", "Dpad Left")),
-        "right" to Candidate(listOf("Right", "Dpad Right")),
-        "l" to Candidate(listOf("Axis 17+", "Button L2", "Button L1")),
-        "r" to Candidate(listOf("Axis 18+", "Button R2", "Button R1"))
+        "right" to Candidate(listOf("Right", "Dpad Right"))
     )
 
     /**
@@ -72,7 +70,8 @@ object AutomaticGameCubeMapper {
             expressionFor("Axis $axis" + if (positive) "+" else "-")
 
         fun axisForStick(groupName: String, direction: String): String? {
-            val isMain = groupName.contains("main", ignoreCase = true)
+            val isMain = groupName.contains("control stick", ignoreCase = true) ||
+                groupName.contains("main stick", ignoreCase = true)
             val isCStick = groupName.contains("c-stick", ignoreCase = true) ||
                 groupName.contains("c stick", ignoreCase = true)
             if (!isMain && !isCStick) return null
@@ -121,10 +120,14 @@ object AutomaticGameCubeMapper {
                         group.getGroupType() == ControlGroup.TYPE_MIXED_TRIGGERS ||
                         group.getGroupType() == ControlGroup.TYPE_TRIGGERS -> {
                         when {
-                            key.contains("l") || key.contains("left") ->
-                                firstExpression(buttonCandidates.getValue("l").inputNames)
-                            key.contains("r") || key.contains("right") ->
-                                firstExpression(buttonCandidates.getValue("r").inputNames)
+                            key == "l" || key.contains("l digital") ->
+                                firstExpression(listOf("Button L1", "Button L2"))
+                            key == "r" || key.contains("r digital") ->
+                                firstExpression(listOf("Button R1", "Button R2"))
+                            key.contains("l-analog") || (key.contains("left") && key.contains("analog")) ->
+                                firstExpression(listOf("Axis 17+", "Button L2"))
+                            key.contains("r-analog") || (key.contains("right") && key.contains("analog")) ->
+                                firstExpression(listOf("Axis 18+", "Button R2"))
                             else -> null
                         }
                     }
