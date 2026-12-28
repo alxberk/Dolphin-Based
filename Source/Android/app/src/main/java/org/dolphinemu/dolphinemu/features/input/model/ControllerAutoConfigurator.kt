@@ -129,7 +129,8 @@ object ControllerAutoConfigurator {
                 val defaultDeviceIsUnclaimed =
                     previousDefaultDevice.isBlank() ||
                         previousDefaultDevice.endsWith("/Touchscreen") ||
-                        (savedPort in 0 until PORT_COUNT && previousDefaultDevice == savedQualifier)
+                        (savedPort in 0 until PORT_COUNT &&
+                            (previousDefaultDevice == savedQualifier || previousDefaultDevice == deviceString))
                 if (!defaultDeviceIsUnclaimed) {
                     Log.i(TAG, "GC port $targetPort has a user-selected default device; leaving it untouched")
                     continue
