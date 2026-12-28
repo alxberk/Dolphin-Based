@@ -2,8 +2,8 @@
 
 package org.dolphinemu.dolphinemu.features.input.model
 
-import android.view.KeyEvent
 import android.view.MotionEvent
+import org.dolphinemu.dolphinemu.features.input.model.controlleremu.ControlGroup
 import org.dolphinemu.dolphinemu.features.input.model.controlleremu.ControlReference
 import org.dolphinemu.dolphinemu.features.input.model.controlleremu.EmulatedController
 
@@ -54,7 +54,7 @@ object AutomaticGameCubeMapper {
         val device = ControllerInterface.getDevice(deviceString)
             ?: return Result(emptyList(), emptyList(), mapOf("device" to "Dolphin input device not found"))
 
-        val inputs = device.getInputs().associateBy { it.name.lowercase() }
+        val inputs = device.getInputs().associateBy { it.getName().lowercase() }
         val mapped = mutableListOf<String>()
         val skipped = mutableListOf<String>()
         val errors = linkedMapOf<String, String>()
@@ -62,7 +62,7 @@ object AutomaticGameCubeMapper {
 
         fun expressionFor(inputName: String): String? {
             val input = inputs[inputName.lowercase()] ?: return null
-            return MappingCommon.getExpressionForControl(input.name, deviceString, defaultDevice)
+            return MappingCommon.getExpressionForControl(input.getName(), deviceString, defaultDevice)
         }
 
         fun firstExpression(names: List<String>): String? =
@@ -110,15 +110,16 @@ object AutomaticGameCubeMapper {
 
                 // Never replace a configured expression: this is the manual-override safeguard.
                 if (reference.getExpression().isNotBlank() &&
-                    !reference.expression.equals("none", ignoreCase = true)) {
+                    !reference.getExpression().equals("none", ignoreCase = true)) {
                     skipped += "$groupName / $label"
                     continue
                 }
 
                 val expression = when {
-                    group.getGroupType() == 1 -> axisForStick(groupName, label)
+                    group.getGroupType() == ControlGroup.TYPE_STICK -> axisForStick(groupName, label)
                     groupName.contains("trigger", ignoreCase = true) ||
-                        group.groupType == 2 || group.groupType == 8 -> {
+                        group.getGroupType() == ControlGroup.TYPE_MIXED_TRIGGERS ||
+                        group.getGroupType() == ControlGroup.TYPE_TRIGGERS -> {
                         when {
                             key.contains("l") || key.contains("left") ->
                                 firstExpression(buttonCandidates.getValue("l").inputNames)
