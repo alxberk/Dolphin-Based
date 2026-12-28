@@ -58,6 +58,7 @@ class MainActivity : AppCompatActivity(), MainView, OnRefreshListener, ThemeProv
         setInsets()
         ThemeHelper.enableStatusBarScrollTint(this, binding.appbarMain)
 
+        binding.toolbarMain.logo = getDrawable(R.drawable.ic_dolphin)
         binding.toolbarMain.setTitle(R.string.app_name)
         setSupportActionBar(binding.toolbarMain)
 
