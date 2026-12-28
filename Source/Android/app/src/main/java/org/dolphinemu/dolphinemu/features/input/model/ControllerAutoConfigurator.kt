@@ -126,6 +126,14 @@ object ControllerAutoConfigurator {
 
             val previousDefaultDevice = controller.getDefaultDevice()
             if (!configured) {
+                val defaultDeviceIsUnclaimed =
+                    previousDefaultDevice.isBlank() ||
+                        previousDefaultDevice.endsWith("/Touchscreen") ||
+                        (savedPort in 0 until PORT_COUNT && previousDefaultDevice == savedQualifier)
+                if (!defaultDeviceIsUnclaimed) {
+                    Log.i(TAG, "GC port $targetPort has a user-selected default device; leaving it untouched")
+                    continue
+                }
                 controller.setDefaultDevice(deviceString)
             }
 
@@ -139,11 +147,12 @@ object ControllerAutoConfigurator {
                     .putString("${profileKey}.qualifier", deviceString)
                     .putString("${profileKey}.identity", identity)
                     .apply()
+                val complete = hasCompleteGameCubeMapping(controller)
                 Log.i(
                     TAG,
                     "GC controller profile applied: port=$targetPort, device=$deviceString, " +
-                        "newBindings=${result.mappedCount}, skipped=${result.skippedControls.size}, " +
-                        "errors=${result.errors.size}"
+                        "newBindings=${result.mappedCount}, complete=$complete, " +
+                        "skipped=${result.skippedControls.size}, errors=${result.errors.size}"
                 )
             } else {
                 if (!configured) controller.setDefaultDevice(previousDefaultDevice)
@@ -171,9 +180,33 @@ object ControllerAutoConfigurator {
         for (port in 0 until PORT_COUNT) {
             if (!enabledPorts[port]) continue
             val controller = EmulatedController.getGcPad(port)
-            if (countConfiguredControls(controller) == 0) return port
+            val defaultDevice = controller.getDefaultDevice()
+            val defaultDeviceIsUnclaimed =
+                defaultDevice.isBlank() || defaultDevice.endsWith("/Touchscreen")
+            if (countConfiguredControls(controller) == 0 && defaultDeviceIsUnclaimed) return port
         }
         return null
+    }
+
+    /**
+     * The five standard GCPadEmu groups are buttons, main stick, C-stick, mixed triggers and
+     * D-pad. Completion means every native control in those groups has a real expression.
+     */
+    private fun hasCompleteGameCubeMapping(controller: EmulatedController): Boolean {
+        if (controller.getGroupCount() < 5) return false
+        for (groupIndex in 0..4) {
+            val group = controller.getGroup(groupIndex)
+            if (group.getControlCount() == 0) return false
+            for (controlIndex in 0 until group.getControlCount()) {
+                val expression = group.getControl(controlIndex)
+                    .getControlReference()
+                    .getExpression()
+                if (expression.isBlank() || expression.equals("none", ignoreCase = true)) {
+                    return false
+                }
+            }
+        }
+        return true
     }
 
     private fun countConfiguredControls(controller: EmulatedController): Int {
