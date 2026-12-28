@@ -1,7 +1,7 @@
 # Dolphin Based
 
 <p align="center">
-  <img src="docs/assets/dolphin-based-logo.svg" alt="Dolphin Based yellow dolphin logo" width="180" />
+  <img src="https://raw.githubusercontent.com/alxberk/Dolphin-Based/master/docs/assets/dolphin-based-logo.svg" alt="Dolphin Based yellow dolphin logo" width="180" />
 </p>
 
 **An enhanced Dolphin Emulator fork focused on controller configuration, user interface improvements, graphics, shaders, and overall quality of life.**
