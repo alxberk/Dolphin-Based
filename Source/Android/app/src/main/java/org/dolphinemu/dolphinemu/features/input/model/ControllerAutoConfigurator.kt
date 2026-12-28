@@ -91,7 +91,14 @@ object ControllerAutoConfigurator {
                     savedQualifier !in assignedNativeDevices -> savedQualifier
                 else -> nativeDevices
                     .filter { it !in assignedNativeDevices }
-                    .firstOrNull { it.substringAfterLast('/') == androidDevice.name }
+                    // DeviceQualifier strings are hierarchical (Android/device-name[/id]); the
+                    // final path component is not necessarily the Android device name.
+                    // Match the name component rather than substringAfterLast('/').
+                    .firstOrNull { qualifier ->
+                        qualifier.split('/').any { component ->
+                            component.equals(androidDevice.name, ignoreCase = true)
+                        }
+                    }
             } ?: continue
 
             val nativeDevice = ControllerInterface.getDevice(deviceString) ?: continue
