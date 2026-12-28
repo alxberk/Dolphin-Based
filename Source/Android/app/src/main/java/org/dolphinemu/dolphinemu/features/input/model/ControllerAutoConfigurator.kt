@@ -77,6 +77,7 @@ object ControllerAutoConfigurator {
         if (nativeDevices.isEmpty()) return
 
         val assignedNativeDevices = mutableSetOf<String>()
+        val assignedPorts = mutableSetOf<Int>()
         val prefs = preferences ?: return
 
         for (androidDevice in connected) {
@@ -95,7 +96,7 @@ object ControllerAutoConfigurator {
 
             val nativeDevice = ControllerInterface.getDevice(deviceString) ?: continue
             val inputNames = nativeDevice.getInputs().map { it.getName() }.toSet()
-            if (!hasUsableGamepadInputs(inputNames)) continue
+            if (inputNames.isEmpty()) continue
             assignedNativeDevices += deviceString
 
             val enabledPorts = enabledGameCubePorts()
@@ -105,8 +106,16 @@ object ControllerAutoConfigurator {
                 findAvailableGameCubePort(enabledPorts)
             } ?: continue
 
+            if (!assignedPorts.add(targetPort)) {
+                Log.w(TAG, "GC port $targetPort is already assigned to another connected device")
+                continue
+            }
+
             val controller = EmulatedController.getGcPad(targetPort)
             val configured = countConfiguredControls(controller) > 0
+            if (savedPort in 0 until PORT_COUNT && savedQualifier != null) {
+                rebindSavedProfile(controller, profileKey, savedQualifier, deviceString, prefs)
+            }
 
             // Existing profiles may be retried to fill controls that were unavailable on the
             // previous connection. The mapper itself never overwrites a non-empty expression.
@@ -122,6 +131,9 @@ object ControllerAutoConfigurator {
 
             val result = AutomaticGameCubeMapper.apply(targetPort, deviceString)
             if (result.mappedCount > 0 || configured) {
+                if (savedPort !in 0 until PORT_COUNT) {
+                    storeInitialAutoBindings(controller, profileKey, prefs)
+                }
                 prefs.edit()
                     .putInt("${profileKey}.port", targetPort)
                     .putString("${profileKey}.qualifier", deviceString)
@@ -180,11 +192,68 @@ object ControllerAutoConfigurator {
         return count
     }
 
-    private fun hasUsableGamepadInputs(inputNames: Set<String>): Boolean {
-        val hasFaceButtons = listOf("Button A", "Button B", "Button X", "Button Y")
-            .count { it in inputNames } >= 2
-        val hasAxes = inputNames.any { it.startsWith("Axis ") && (it.endsWith("+") || it.endsWith("-")) }
-        return hasFaceButtons && hasAxes
+    /**
+     * Rebind only expressions that this configurator originally wrote. If the user has edited a
+     * binding since then, its current expression no longer matches the saved snapshot and is left
+     * untouched. Default-device-relative expressions follow the saved device association.
+     */
+    private fun rebindSavedProfile(
+        controller: EmulatedController,
+        profileKey: String,
+        oldQualifier: String,
+        newQualifier: String,
+        prefs: android.content.SharedPreferences
+    ) {
+        if (oldQualifier == newQualifier) return
+
+        var changed = false
+        if (controller.getDefaultDevice() == oldQualifier) {
+            controller.setDefaultDevice(newQualifier)
+            changed = true
+        }
+
+        for (groupIndex in 0 until controller.getGroupCount()) {
+            val group = controller.getGroup(groupIndex)
+            for (controlIndex in 0 until group.getControlCount()) {
+                val key = "$profileKey.binding.$groupIndex.$controlIndex"
+                val savedExpression = prefs.getString(key, null) ?: continue
+                val reference = group.getControl(controlIndex).getControlReference()
+                if (reference.getExpression() != savedExpression) continue
+
+                val replacement = savedExpression.replace(oldQualifier, newQualifier)
+                if (replacement != savedExpression && reference.setExpression(replacement) == null) {
+                    controller.updateSingleControlReference(reference)
+                    prefs.edit().putString(key, replacement).apply()
+                    changed = true
+                }
+            }
+        }
+
+        if (changed) MappingCommon.save()
+    }
+
+    /**
+     * A newly assigned port was empty before mapping, so its non-empty bindings at this point are
+     * the mapper's own output. Snapshot them once; later user edits are detected by exact matching.
+     */
+    private fun storeInitialAutoBindings(
+        controller: EmulatedController,
+        profileKey: String,
+        prefs: android.content.SharedPreferences
+    ) {
+        val editor = prefs.edit()
+        for (groupIndex in 0 until controller.getGroupCount()) {
+            val group = controller.getGroup(groupIndex)
+            for (controlIndex in 0 until group.getControlCount()) {
+                val expression = group.getControl(controlIndex)
+                    .getControlReference()
+                    .getExpression()
+                if (expression.isNotBlank() && !expression.equals("none", ignoreCase = true)) {
+                    editor.putString("$profileKey.binding.$groupIndex.$controlIndex", expression)
+                }
+            }
+        }
+        editor.apply()
     }
 
     private fun identityFor(device: AndroidControllerDevice): String {
